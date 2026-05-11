@@ -1,0 +1,16 @@
+# build output
+/bin/
+/build/
+*.o
+*.d
+*.dSYM/
+
+# container runtime scratch
+container/rootfs/
+*.tar
+
+# editor / os
+.DS_Store
+.vscode/
+.idea/
+*.swp
