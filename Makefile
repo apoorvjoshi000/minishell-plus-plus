@@ -25,16 +25,20 @@ all: build
 
 build: $(SHELL_BIN)
 
-$(SHELL_BIN): $(LIB_OBJS) $(MAIN_OBJ) | $(BIN_DIR)
+$(SHELL_BIN): $(LIB_OBJS) $(MAIN_OBJ)
+	@mkdir -p $(BIN_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $@ $(LDFLAGS)
 
-$(BUILD)/%.o: $(SRC_DIR)/%.cpp | $(BUILD)
+$(BUILD)/%.o: $(SRC_DIR)/%.cpp
+	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
-$(TEST_BIN): $(LIB_OBJS) $(BUILD)/unit_tests.o | $(BIN_DIR)
+$(TEST_BIN): $(LIB_OBJS) $(BUILD)/unit_tests.o
+	@mkdir -p $(BIN_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $@ $(LDFLAGS)
 
-$(BUILD)/unit_tests.o: $(TEST_DIR)/unit_tests.cpp | $(BUILD)
+$(BUILD)/unit_tests.o: $(TEST_DIR)/unit_tests.cpp
+	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
 # Unit tests plus the bash-comparison behavior harness.
@@ -48,9 +52,6 @@ check: $(TEST_BIN)
 
 run: $(SHELL_BIN)
 	@./$(SHELL_BIN)
-
-$(BIN_DIR) $(BUILD):
-	@mkdir -p $@
 
 clean:
 	@rm -rf $(BIN_DIR) $(BUILD)
