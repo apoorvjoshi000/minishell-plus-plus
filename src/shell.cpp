@@ -86,8 +86,8 @@ int Shell::repl() {
         journal(line);
 
         try {
-            Pipeline pl = parse_line(line);
-            if (!pl.empty()) run_pipeline(pl);
+            for (auto &pl : parse_list(line))
+                if (!pl.empty()) run_pipeline(pl);
         } catch (const std::exception &e) {
             std::fprintf(stderr, "minishell: %s\n", e.what());
             set_last_status(2);

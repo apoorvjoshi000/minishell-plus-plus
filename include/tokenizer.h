@@ -14,6 +14,7 @@ enum class TokKind {
     RedirIn,   // <
     RedirErr,  // 2>
     Amp,       // &
+    Semi,      // ;
 };
 
 struct Token {

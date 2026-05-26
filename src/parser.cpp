@@ -57,6 +57,8 @@ Pipeline parse(const std::vector<Token> &tokens, const std::string &raw_line) {
                     throw std::runtime_error("syntax error: '&' must be last");
                 pl.background = true;
                 break;
+            case TokKind::Semi:
+                throw std::runtime_error("internal: ';' must be split before parse");
             case TokKind::RedirIn:
             case TokKind::RedirOut:
             case TokKind::RedirApp:
@@ -80,6 +82,25 @@ Pipeline parse(const std::vector<Token> &tokens, const std::string &raw_line) {
 
 Pipeline parse_line(const std::string &line) {
     return parse(tokenize(line), line);
+}
+
+std::vector<Pipeline> parse_list(const std::string &line) {
+    auto tokens = tokenize(line);
+    std::vector<Pipeline> out;
+
+    std::vector<Token> segment;
+    auto flush = [&]() {
+        if (segment.empty()) return;
+        out.push_back(parse(segment, line));
+        segment.clear();
+    };
+
+    for (const auto &t : tokens) {
+        if (t.kind == TokKind::Semi) flush();
+        else segment.push_back(t);
+    }
+    flush();
+    return out;
 }
 
 } // namespace mish

@@ -15,8 +15,8 @@ int main(int argc, char **argv) {
 
     if (argc >= 3 && std::strcmp(argv[1], "-c") == 0) {
         try {
-            mish::Pipeline pl = mish::parse_line(argv[2]);
-            if (!pl.empty()) sh.run_pipeline(pl);
+            for (auto &pl : mish::parse_list(argv[2]))
+                if (!pl.empty()) sh.run_pipeline(pl);
         } catch (const std::exception &e) {
             std::fprintf(stderr, "minishell: %s\n", e.what());
             return 2;

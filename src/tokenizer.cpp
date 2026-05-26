@@ -8,7 +8,7 @@ namespace mish {
 namespace {
 
 bool is_op_char(char c) {
-    return c == '|' || c == '<' || c == '>' || c == '&';
+    return c == '|' || c == '<' || c == '>' || c == '&' || c == ';';
 }
 
 } // namespace
@@ -33,6 +33,7 @@ std::vector<Token> tokenize(const std::string &line) {
         // Operators. Check the two-char forms first.
         if (c == '|') { out.push_back({TokKind::Pipe, "|", false}); ++i; continue; }
         if (c == '&') { out.push_back({TokKind::Amp, "&", false}); ++i; continue; }
+        if (c == ';') { out.push_back({TokKind::Semi, ";", false}); ++i; continue; }
         if (c == '<') { out.push_back({TokKind::RedirIn, "<", false}); ++i; continue; }
         if (c == '>') {
             if (i + 1 < n && line[i + 1] == '>') {
