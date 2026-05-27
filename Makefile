@@ -19,7 +19,7 @@ MAIN_OBJ := $(BUILD)/main.o
 SHELL_BIN := $(BIN_DIR)/minishell
 TEST_BIN  := $(BIN_DIR)/unit_tests
 
-.PHONY: all build test run check clean
+.PHONY: all build test test-jobctl test-all run check clean
 
 all: build
 
@@ -41,10 +41,17 @@ $(BUILD)/unit_tests.o: $(TEST_DIR)/unit_tests.cpp
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
-# Unit tests plus the bash-comparison behavior harness.
+# Unit tests plus the bash-comparison behavior harness (both deterministic).
 test: $(TEST_BIN) $(SHELL_BIN)
 	@./$(TEST_BIN)
 	@./$(TEST_DIR)/behavior_vs_bash.sh ./$(SHELL_BIN)
+
+# Interactive job control over a real pty (Ctrl-Z / bg / fg / Ctrl-C).
+test-jobctl: $(SHELL_BIN)
+	@python3 $(TEST_DIR)/job_control_pty.py ./$(SHELL_BIN)
+
+# Everything, including the pty-driven job-control test.
+test-all: test test-jobctl
 
 # Unit tests only (no shell binary needed); used by CI matrix steps.
 check: $(TEST_BIN)

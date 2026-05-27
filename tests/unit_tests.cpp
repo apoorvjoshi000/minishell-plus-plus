@@ -7,6 +7,7 @@
 #include "glob.h"
 #include "history.h"
 #include "parser.h"
+#include "security.h"
 #include "tokenizer.h"
 
 #include <cstdio>
@@ -140,12 +141,26 @@ static void test_history() {
     CHECK(c.at(0) == "b" && c.at(1) == "c");
 }
 
+static void test_fork_guard() {
+    // Allow up to 5 launches in a 1-second window.
+    ForkGuard g(5, 1.0);
+    double t = 100.0;
+    for (int i = 0; i < 5; ++i) CHECK(g.allow(t)); // first 5 ok
+    CHECK(!g.allow(t));                             // 6th in-window refused
+    CHECK(g.recent_count(t) == 5);
+
+    // After the window slides past, launches are allowed again.
+    CHECK(g.allow(t + 2.0));
+    CHECK(g.recent_count(t + 2.0) == 1);
+}
+
 int main() {
     test_tokenizer();
     test_parser();
     test_glob_match();
     test_allocator();
     test_history();
+    test_fork_guard();
 
     std::printf("unit tests: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
