@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  shell:
+    name: build + tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compiler version
+        run: c++ --version
+      - name: Build
+        run: make build
+      - name: Unit + behavior tests
+        run: make test
+      - name: Job control over a pty
+        run: make test-jobctl
+
+  container-runtime:
+    name: crun container demo (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: cgroup version
+        run: stat -fc %T /sys/fs/cgroup
+      - name: Build and run the container demo
+        # Needs CAP_SYS_ADMIN for clone() namespaces and cgroup writes.
+        run: sudo bash container/demo.sh
