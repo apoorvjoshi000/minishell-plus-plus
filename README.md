@@ -38,20 +38,22 @@ proves it:
 
 ## Highlights
 
-- **Behaves like bash where it counts** - 19/19 command lines (pipes up to 4
-  deep, redirection, globbing, quoting, `;`) produce byte-identical stdout to
-  bash, checked by a diff harness.
-- **Real job control** - process groups, `fg`/`bg`/`jobs`, Ctrl-Z suspend and
-  Ctrl-C that hits only the foreground job, verified over a pseudo-terminal.
-- **Zombie-free** - 0 defunct processes after 200 background jobs, via a
-  signal-safe deferred reaper.
-- **From-scratch container runtime** - namespaces + cgroups v2 + `pivot_root`;
-  the contained process is PID 1 and is OOM-killed exactly at its memory cap.
-- **From-scratch internals** - own glob matcher (no `fnmatch`), own free-list
-  allocator with coalescing (101 free blocks collapse to 1), own raw-mode line
-  editor with history search.
-- **Defensible** - C++17 and POSIX only, no external dependencies; green CI
-  that builds, runs the tests, and runs the container demo.
+- 19 of 19 command lines (pipes up to 4 deep, redirection, globbing, quoting,
+  `;`) produce byte-identical stdout to bash, checked by a diff harness.
+- Real job control: process groups, `fg`/`bg`/`jobs`, Ctrl-Z suspend, and a
+  Ctrl-C that hits only the foreground job. This is verified by driving the
+  shell through a real pseudo-terminal, not just asserted.
+- No zombies left behind: 0 defunct processes after 200 background jobs, thanks
+  to a signal-safe deferred reaper.
+- The `crun` container runtime puts a process in its own namespaces, caps it
+  with cgroups v2, and `pivot_root`s it into an isolated rootfs. The contained
+  process comes up as PID 1 and gets OOM-killed the moment it passes its memory
+  cap.
+- Other internals built from scratch: the glob matcher (no `fnmatch`), the
+  free-list allocator with coalescing (101 free blocks collapse to 1), and the
+  raw-mode line editor with reverse history search.
+- C++17 and POSIX only, no external dependencies, with green CI that builds,
+  runs every test, and runs the container demo.
 
 ## What it does
 
