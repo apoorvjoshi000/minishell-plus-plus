@@ -1,59 +1,57 @@
 # MiniShell++
 
-A Unix shell written from scratch in C++17 against raw syscalls, with full job
-control, plus a from-scratch mini container runtime that isolates a process the
-same way Docker does at the kernel level.
+A Unix shell built from scratch in C++17 on raw syscalls, with full job
+control, plus a from-scratch Linux container runtime that isolates a process
+the way Docker does at the kernel level.
+
+No shell framework, no readline, no libc `glob`, no container library. The
+operating-system machinery, parsing, process groups, signal handling, the
+allocator, globbing, line editing, namespaces, cgroups, is all written by hand
+and tested against the real thing.
 
 [![CI](https://github.com/apoorvjoshi000/minishell-plus-plus/actions/workflows/ci.yml/badge.svg)](https://github.com/apoorvjoshi000/minishell-plus-plus/actions/workflows/ci.yml)
 ![C++17](https://img.shields.io/badge/C%2B%2B-17-blue)
+![Dependencies: none](https://img.shields.io/badge/dependencies-none-success)
 ![License: MIT](https://img.shields.io/badge/License-MIT-green)
+
+## Results
+
+Every number below is measured and reproducible (machine specs and commands in
+[docs/PERF_REPORT.md](docs/PERF_REPORT.md)).
+
+| What | Result | How it is verified |
+|------|--------|--------------------|
+| Matches bash | **19 / 19** command lines (pipes 4 deep, redirection, globbing, quoting, `;`) produce byte-identical stdout | diff harness vs `bash` |
+| Job control | Ctrl-Z suspend, `bg`, `fg`, and Ctrl-C that kills only the foreground job | **driven through a real pseudo-terminal**, not asserted |
+| No leaks | **0 zombie processes** after 200 background jobs | signal-safe deferred reaper |
+| Container isolation | contained process is **PID 1** with its own hostname, sees only itself | `crun` + Linux namespaces |
+| Memory cap | 256 MiB hog **OOM-killed by the kernel at a 32 MiB cap** | `crun` + cgroups v2 |
+| Pipeline latency | **0.14 ms** per 4-stage pipeline (fork + exec + pipe + wait) | benchmarked on Apple M1 |
+| Allocator | coalescing collapses **101 free blocks to 1** | unit test + `meminfo` |
+| Fork-bomb guard | refused **20 of 60** rapid launches without wedging | rate-limited launcher |
+| Tests | **58 unit checks**, behavior suite, and the container demo all green in CI | GitHub Actions |
 
 ## The problem it solves
 
-A shell is the program standing between you and the operating system. Every
-time you type a command, something has to turn that text into the right
-sequence of `fork`, `exec`, `pipe`, `dup2`, and signal calls, then manage the
-processes that result. Most people use a shell every day without seeing any of
-that machinery. This project builds it, so the machinery is the point.
+A shell is the program between you and the operating system: it turns a line of
+text into the right sequence of `fork`, `exec`, `pipe`, `dup2`, and signal
+calls and then manages the processes that result. Two parts of that are easy to
+get subtly wrong, and this project gets both right and proves it.
 
-Two things are easy to get subtly wrong, and this project gets them right and
-proves it:
+**Job control.** Why does Ctrl-C kill the running command but not the shell?
+How does a suspended job move to the background and keep running? *e.g.* start
+`sleep 30`, press Ctrl-Z and it suspends, type `bg` and it resumes detached,
+type `fg` and it comes back, and Ctrl-C on a foreground job never takes the
+shell down with it. That comes from process groups, `tcsetpgrp`, and careful
+signal handling, verified here by driving the shell through a real
+pseudo-terminal.
 
-- **Job control.** When you press Ctrl-C, why does it kill the running command
-  but not the shell itself? When you press Ctrl-Z and type `bg`, how does a job
-  move to the background and keep running? *e.g.* start `sleep 30`, press
-  Ctrl-Z and it suspends, type `bg` and it resumes detached, type `fg` and it
-  comes back - and Ctrl-C on a foreground job never takes the shell down with
-  it. That behavior comes from process groups, `tcsetpgrp`, and careful signal
-  handling, and it is verified here by driving the shell through a real
-  pseudo-terminal.
-
-- **What a container actually is.** A Docker container is not a virtual
-  machine; it is an ordinary process the kernel has been told to view in
-  isolation. The bundled `crun` proves it: *e.g.* `crun run ./rootfs -- /cinit`
-  launches a process that sees itself as PID 1, has its own hostname, cannot
-  see the host's other processes or filesystem, and is OOM-killed the instant
-  it exceeds a 32 MiB memory cap - using Linux namespaces, cgroups v2, and
-  `pivot_root` directly.
-
-## Highlights
-
-- 19 of 19 command lines (pipes up to 4 deep, redirection, globbing, quoting,
-  `;`) produce byte-identical stdout to bash, checked by a diff harness.
-- Real job control: process groups, `fg`/`bg`/`jobs`, Ctrl-Z suspend, and a
-  Ctrl-C that hits only the foreground job. This is verified by driving the
-  shell through a real pseudo-terminal, not just asserted.
-- No zombies left behind: 0 defunct processes after 200 background jobs, thanks
-  to a signal-safe deferred reaper.
-- The `crun` container runtime puts a process in its own namespaces, caps it
-  with cgroups v2, and `pivot_root`s it into an isolated rootfs. The contained
-  process comes up as PID 1 and gets OOM-killed the moment it passes its memory
-  cap.
-- Other internals built from scratch: the glob matcher (no `fnmatch`), the
-  free-list allocator with coalescing (101 free blocks collapse to 1), and the
-  raw-mode line editor with reverse history search.
-- C++17 and POSIX only, no external dependencies, with green CI that builds,
-  runs every test, and runs the container demo.
+**What a container actually is.** A Docker container is not a virtual machine;
+it is an ordinary process the kernel has been told to view in isolation. The
+bundled `crun` shows it: *e.g.* `crun run ./rootfs -- /cinit` starts a process
+that sees itself as PID 1, has its own hostname, cannot see the host's other
+processes or filesystem, and is OOM-killed the instant it crosses a 32 MiB
+memory cap, using Linux namespaces, cgroups v2, and `pivot_root` directly.
 
 ## What it does
 
