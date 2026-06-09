@@ -31,9 +31,23 @@ std::vector<Token> tokenize(const std::string &line) {
         if (c == '#') break;
 
         // Operators. Check the two-char forms first.
-        if (c == '|') { out.push_back({TokKind::Pipe, "|", false}); ++i; continue; }
-        if (c == '&') { out.push_back({TokKind::Amp, "&", false}); ++i; continue; }
-        if (c == ';') { out.push_back({TokKind::Semi, ";", false}); ++i; continue; }
+        if (c == '|') {
+            if (i + 1 < n && line[i + 1] == '|') {
+                out.push_back({TokKind::OrIf, "||", false, true}); i += 2;
+            } else {
+                out.push_back({TokKind::Pipe, "|", false, true}); ++i;
+            }
+            continue;
+        }
+        if (c == '&') {
+            if (i + 1 < n && line[i + 1] == '&') {
+                out.push_back({TokKind::AndIf, "&&", false, true}); i += 2;
+            } else {
+                out.push_back({TokKind::Amp, "&", false, true}); ++i;
+            }
+            continue;
+        }
+        if (c == ';') { out.push_back({TokKind::Semi, ";", false, true}); ++i; continue; }
         if (c == '<') { out.push_back({TokKind::RedirIn, "<", false}); ++i; continue; }
         if (c == '>') {
             if (i + 1 < n && line[i + 1] == '>') {
@@ -55,6 +69,7 @@ std::vector<Token> tokenize(const std::string &line) {
         // Otherwise a word, possibly spanning quotes and escapes.
         std::string word;
         bool any_quote = false;
+        bool had_single = false;
         while (i < n) {
             char d = line[i];
             if (std::isspace(static_cast<unsigned char>(d)) || is_op_char(d)) break;
@@ -68,6 +83,7 @@ std::vector<Token> tokenize(const std::string &line) {
             }
             if (d == '\'') {
                 any_quote = true;
+                had_single = true;
                 ++i;
                 while (i < n && line[i] != '\'') word.push_back(line[i++]);
                 if (i >= n) throw std::runtime_error("unterminated single quote");
@@ -93,7 +109,7 @@ std::vector<Token> tokenize(const std::string &line) {
             word.push_back(d);
             ++i;
         }
-        out.push_back({TokKind::Word, word, !any_quote});
+        out.push_back({TokKind::Word, word, !any_quote, !had_single});
     }
 
     return out;

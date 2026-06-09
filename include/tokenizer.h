@@ -15,6 +15,8 @@ enum class TokKind {
     RedirErr,  // 2>
     Amp,       // &
     Semi,      // ;
+    AndIf,     // &&
+    OrIf,      // ||
 };
 
 struct Token {
@@ -23,6 +25,9 @@ struct Token {
     // True when the word contained no quoting, so it is eligible for glob
     // expansion later. Quoted words ("*.cpp") are taken literally.
     bool glob_eligible = true;
+    // True unless the word contained single-quoted text. Single quotes are
+    // literal, so they suppress variable/tilde expansion; double quotes do not.
+    bool expandable = true;
 };
 
 // Split a command line into tokens. Handles single quotes (literal),
