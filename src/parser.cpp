@@ -1,5 +1,6 @@
 #include "parser.h"
 
+#include "expand.h"
 #include "glob.h"
 
 #include <stdexcept>
@@ -25,7 +26,8 @@ RedirKind to_redir_kind(TokKind k) {
 
 } // namespace
 
-Pipeline parse(const std::vector<Token> &tokens, const std::string &raw_line) {
+Pipeline parse(const std::vector<Token> &tokens, const std::string &raw_line,
+               int last_status) {
     Pipeline pl;
     pl.text = raw_line;
     Command cur;
@@ -41,11 +43,15 @@ Pipeline parse(const std::vector<Token> &tokens, const std::string &raw_line) {
         const Token &t = tokens[i];
         switch (t.kind) {
             case TokKind::Word: {
+                // Order matches a real shell: variable + tilde expansion,
+                // then pathname globbing (only on fully unquoted words).
+                std::string text =
+                    t.expandable ? expand_word(t.text, last_status) : t.text;
                 if (t.glob_eligible) {
-                    auto expanded = glob_expand(t.text);
-                    for (auto &e : expanded) cur.argv.push_back(std::move(e));
+                    for (auto &e : glob_expand(text))
+                        cur.argv.push_back(std::move(e));
                 } else {
-                    cur.argv.push_back(t.text);
+                    cur.argv.push_back(std::move(text));
                 }
                 break;
             }
@@ -58,7 +64,9 @@ Pipeline parse(const std::vector<Token> &tokens, const std::string &raw_line) {
                 pl.background = true;
                 break;
             case TokKind::Semi:
-                throw std::runtime_error("internal: ';' must be split before parse");
+            case TokKind::AndIf:
+            case TokKind::OrIf:
+                throw std::runtime_error("internal: list operator must be split before parse");
             case TokKind::RedirIn:
             case TokKind::RedirOut:
             case TokKind::RedirApp:
@@ -80,26 +88,46 @@ Pipeline parse(const std::vector<Token> &tokens, const std::string &raw_line) {
     return pl;
 }
 
-Pipeline parse_line(const std::string &line) {
-    return parse(tokenize(line), line);
+Pipeline parse_line(const std::string &line, int last_status) {
+    return parse(tokenize(line), line, last_status);
 }
 
-std::vector<Pipeline> parse_list(const std::string &line) {
+std::vector<Segment> split_segments(const std::string &line) {
     auto tokens = tokenize(line);
-    std::vector<Pipeline> out;
+    std::vector<Segment> out;
 
-    std::vector<Token> segment;
-    auto flush = [&]() {
-        if (segment.empty()) return;
-        out.push_back(parse(segment, line));
-        segment.clear();
+    std::vector<Token> cur;
+    RunIf pending = RunIf::Always; // run condition for the segment in `cur`
+
+    // Close the current segment and remember how the next one is gated. An
+    // operator with no command before it is a syntax error.
+    auto on_operator = [&](RunIf next_op) {
+        if (cur.empty())
+            throw std::runtime_error("syntax error near list operator");
+        out.push_back({std::move(cur), pending});
+        cur.clear();
+        pending = next_op;
     };
 
     for (const auto &t : tokens) {
-        if (t.kind == TokKind::Semi) flush();
-        else segment.push_back(t);
+        switch (t.kind) {
+            case TokKind::Semi:  on_operator(RunIf::Always); break;
+            case TokKind::AndIf: on_operator(RunIf::OnSuccess); break;
+            case TokKind::OrIf:  on_operator(RunIf::OnFailure); break;
+            default:             cur.push_back(t); break;
+        }
     }
-    flush();
+    if (!cur.empty()) out.push_back({std::move(cur), pending});
+    return out;
+}
+
+std::vector<Pipeline> parse_list(const std::string &line, int last_status) {
+    std::vector<Pipeline> out;
+    for (const auto &seg : split_segments(line)) {
+        Pipeline pl = parse(seg.tokens, line, last_status);
+        pl.run_if = seg.run_if;
+        out.push_back(std::move(pl));
+    }
     return out;
 }
 

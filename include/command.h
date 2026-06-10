@@ -27,10 +27,17 @@ struct Command {
     bool empty() const { return argv.empty(); }
 };
 
+// How a pipeline relates to the one before it in a list:
+//   Always    - first pipeline, or after ';'
+//   OnSuccess - after '&&', run only if the previous exited 0
+//   OnFailure - after '||', run only if the previous exited non-zero
+enum class RunIf { Always, OnSuccess, OnFailure };
+
 // A full pipeline: cmd | cmd | ... optionally ending in '&'.
 struct Pipeline {
     std::vector<Command> stages;
     bool background = false;
+    RunIf run_if = RunIf::Always;
     // The text the user typed, kept for the jobs table / history.
     std::string text;
 
