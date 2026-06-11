@@ -15,8 +15,13 @@ int main(int argc, char **argv) {
 
     if (argc >= 3 && std::strcmp(argv[1], "-c") == 0) {
         try {
-            for (auto &pl : mish::parse_list(argv[2]))
+            for (auto &seg : mish::split_segments(argv[2])) {
+                int st = sh.last_status();
+                if (seg.run_if == mish::RunIf::OnSuccess && st != 0) continue;
+                if (seg.run_if == mish::RunIf::OnFailure && st == 0) continue;
+                mish::Pipeline pl = mish::parse(seg.tokens, argv[2], st);
                 if (!pl.empty()) sh.run_pipeline(pl);
+            }
         } catch (const std::exception &e) {
             std::fprintf(stderr, "minishell: %s\n", e.what());
             return 2;

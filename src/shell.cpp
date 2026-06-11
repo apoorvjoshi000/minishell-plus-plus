@@ -86,8 +86,14 @@ int Shell::repl() {
         journal(line);
 
         try {
-            for (auto &pl : parse_list(line))
+            // Expand each segment just before running it, so a variable set
+            // earlier in the same line (X=1; echo $X) is already in scope.
+            for (auto &seg : split_segments(line)) {
+                if (seg.run_if == RunIf::OnSuccess && last_status_ != 0) continue;
+                if (seg.run_if == RunIf::OnFailure && last_status_ == 0) continue;
+                Pipeline pl = parse(seg.tokens, line, last_status_);
                 if (!pl.empty()) run_pipeline(pl);
+            }
         } catch (const std::exception &e) {
             std::fprintf(stderr, "minishell: %s\n", e.what());
             set_last_status(2);

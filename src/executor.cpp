@@ -9,6 +9,7 @@
 #include <unistd.h>
 
 #include <array>
+#include <cctype>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
@@ -59,6 +60,16 @@ bool apply_redir(const Redirection &r) {
     return true;
 }
 
+// A NAME=VALUE token: a valid identifier followed by '='.
+bool is_assignment(const std::string &s) {
+    size_t eq = s.find('=');
+    if (eq == 0 || eq == std::string::npos) return false;
+    if (!(std::isalpha((unsigned char)s[0]) || s[0] == '_')) return false;
+    for (size_t i = 1; i < eq; ++i)
+        if (!(std::isalnum((unsigned char)s[i]) || s[i] == '_')) return false;
+    return true;
+}
+
 char **to_argv(const std::vector<std::string> &args) {
     char **argv = new char *[args.size() + 1];
     for (size_t i = 0; i < args.size(); ++i)
@@ -71,6 +82,24 @@ char **to_argv(const std::vector<std::string> &args) {
 
 int Shell::run_pipeline(Pipeline &pl) {
     if (pl.empty()) return last_status_;
+
+    // Bare assignments with no command (X=1 Y=2) set shell variables. The
+    // values are already expanded by the parser. A command prefixed with
+    // assignments (X=1 cmd) runs normally; use "X=1; cmd" to set then run.
+    if (pl.stages.size() == 1 && !pl.background && pl.stages[0].redirs.empty()) {
+        const auto &argv = pl.stages[0].argv;
+        bool all_assign = !argv.empty();
+        for (const auto &a : argv)
+            if (!is_assignment(a)) { all_assign = false; break; }
+        if (all_assign) {
+            for (const auto &a : argv) {
+                size_t eq = a.find('=');
+                setenv(a.substr(0, eq).c_str(), a.substr(eq + 1).c_str(), 1);
+            }
+            last_status_ = 0;
+            return 0;
+        }
+    }
 
     // A lone builtin runs in the shell process: state-mutating ones (cd,
     // export, exit, fg, bg) need it to take effect, and display ones (jobs,
