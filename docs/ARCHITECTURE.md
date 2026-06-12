@@ -10,23 +10,35 @@ the data that flows through it, and the design decisions worth defending.
   line of text
       |
       v
-  tokenize()        tokenizer.cpp   words, quotes, escapes, operators (| < > >> 2> & ;)
+  tokenize()        tokenizer.cpp   words, quotes, escapes, operators
+      |                             (| < > >> 2> & ; && ||)
+      v
+  split_segments()  parser.cpp      split on ; && || into segments, each
+      |                             tagged with a RunIf (Always/OnSuccess/
+      |                             OnFailure). No expansion yet.
+      v
+  (per segment, at run time, gated by RunIf vs the last exit status)
       |
       v
-  parse_list()      parser.cpp      split on ';' into pipelines; each pipeline
-      |                             is a list of Commands with redirections;
-      |                             glob-eligible words expanded here
+  parse()           parser.cpp      expand $VAR / ~ then glob, and build the
+      |             expand.cpp      Pipeline of Commands + Redirections
       v
-  run_pipeline()    executor.cpp    fork a process per stage, wire pipes and
-      |                             redirections, place them in one process
-      |                             group, run foreground or background
+  run_pipeline()    executor.cpp    apply bare VAR=value assignments, else fork
+      |                             a process per stage, wire pipes and
+      |                             redirections, one process group, fg or bg
       v
   job table         jobs.cpp        track process groups, states, terminal
                                     ownership for fg/bg/jobs
 ```
 
 A `Pipeline` (see `command.h`) is the central data structure: a vector of
-`Command` (each an `argv` plus its `Redirection`s) and a `background` flag.
+`Command` (each an `argv` plus its `Redirection`s), a `background` flag, and a
+`RunIf` saying whether it runs based on the previous command's status.
+
+Expansion happens per segment at run time, not once up front, so a variable
+assigned earlier in the same line (`X=1; echo $X`) is already in scope. Order
+within a word matches a shell: variable and tilde expansion first, then
+pathname globbing, and only on words that were not single-quoted.
 
 ## Process model and pipes
 

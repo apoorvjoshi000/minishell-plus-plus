@@ -21,7 +21,7 @@ Every number below is measured and reproducible (machine specs and commands in
 
 | What | Result | How it is verified |
 |------|--------|--------------------|
-| Matches bash | **19 / 19** command lines (pipes 4 deep, redirection, globbing, quoting, `;`) produce byte-identical stdout | diff harness vs `bash` |
+| Matches bash | **29 / 29** command lines (pipes 4 deep, redirection, globbing, quoting, `;`, `&&`/`\|\|`, `$VAR`) produce byte-identical stdout | diff harness vs `bash` |
 | Job control | Ctrl-Z suspend, `bg`, `fg`, and Ctrl-C that kills only the foreground job | **driven through a real pseudo-terminal**, not asserted |
 | No leaks | **0 zombie processes** after 200 background jobs | signal-safe deferred reaper |
 | Container isolation | contained process is **PID 1** with its own hostname, sees only itself | `crun` + Linux namespaces |
@@ -29,7 +29,7 @@ Every number below is measured and reproducible (machine specs and commands in
 | Pipeline latency | **0.14 ms** per 4-stage pipeline (fork + exec + pipe + wait) | benchmarked on Apple M1 |
 | Allocator | coalescing collapses **101 free blocks to 1** | unit test + `meminfo` |
 | Fork-bomb guard | refused **20 of 60** rapid launches without wedging | rate-limited launcher |
-| Tests | **58 unit checks**, behavior suite, and the container demo all green in CI | GitHub Actions |
+| Tests | **77 unit checks**, behavior suite, and the container demo all green in CI | GitHub Actions |
 
 ## The problem it solves
 
@@ -62,8 +62,10 @@ memory cap, using Linux namespaces, cgroups v2, and `pivot_root` directly.
 - Background jobs (`cmd &`) and full job control: `jobs`, `fg`, `bg`, Ctrl-Z,
   Ctrl-C
 - Globbing: `*`, `?`, `[a-z]`, `[!...]` (own matcher)
+- Variable and tilde expansion: `$VAR`, `${VAR}`, `$?`, `$$`, `~`, and bare
+  `VAR=value` assignments (single quotes stay literal, double quotes expand)
+- Command lists and conditionals: `a ; b`, `a && b`, `a || b`
 - Command history with arrow-key recall and Ctrl-R reverse search
-- Command sequencing with `;`
 - Builtins: `cd`, `pwd`, `export`, `history`, `jobs`, `fg`, `bg`, `meminfo`,
   `lockcheck`, `help`, `exit`
 - Security builtins: a fork-bomb rate guard and `lockcheck` (who holds a file
@@ -79,17 +81,20 @@ memory cap, using Linux namespaces, cgroups v2, and `pivot_root` directly.
 ## Architecture
 
 ```
-  text -> tokenize -> parse_list -> run_pipeline -> job table
-            |            |              |              |
-        words/ops    pipelines     fork/exec/      process groups,
-        quotes       + redirs      pipe/dup2       fg/bg, terminal
-                     + globbing                    ownership, reaping
+  text -> tokenize -> split on ; && || -> per segment: parse -> run_pipeline
+            |              |                    |                    |
+        words/ops      run conditions      expand $VAR/~,        fork/exec,
+        quotes         (RunIf)             then glob, then       pipe/dup2,
+                                           build the pipeline    job control
 ```
+
+Segments are expanded just before they run, so `X=1; echo $X` sees `X`.
 
 | Component | File | Role |
 |-----------|------|------|
 | Tokenizer | `src/tokenizer.cpp` | quotes, escapes, operators |
-| Parser | `src/parser.cpp` | pipelines, redirections, `;`, globbing |
+| Parser | `src/parser.cpp` | segments, pipelines, redirections, `&&`/`\|\|` |
+| Expansion | `src/expand.cpp` | `$VAR`, `${VAR}`, `$?`, `$$`, `~` |
 | Glob matcher | `src/glob.cpp` | from-scratch `*` `?` `[...]` |
 | Executor | `src/executor.cpp` | fork/exec, pipes, redirection, waiting |
 | Jobs | `src/jobs.cpp` | job table, process groups, states |

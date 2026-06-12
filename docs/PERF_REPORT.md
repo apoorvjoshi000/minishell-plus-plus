@@ -16,8 +16,8 @@ runtime was measured inside an ARM64 Linux environment.
 
 | Suite | Result | Reproduce |
 |-------|--------|-----------|
-| Unit tests (tokenizer, parser, glob, allocator, history, fork guard) | 58 checks, 0 failures | `make check` |
-| Behavior vs bash (echo, pipes 2-4 deep, redirection, globbing, quoting, `;`) | 19 / 19 match bash stdout | `make test` |
+| Unit tests (tokenizer, parser, glob, expansion, allocator, history, fork guard) | 77 checks, 0 failures | `make check` |
+| Behavior vs bash (echo, pipes 2-4 deep, redirection, globbing, quoting, `;`, `&&`/`\|\|`, `$VAR`) | 29 / 29 match bash stdout | `make test` |
 | Job control over a real pty (Ctrl-Z, bg, fg, Ctrl-C survival) | 3 / 3 pass | `make test-jobctl` |
 
 The behavior harness runs each command line through both MiniShell++ (`-c`) and
