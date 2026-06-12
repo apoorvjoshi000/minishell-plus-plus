@@ -4,11 +4,14 @@
 // behavior_vs_bash.sh harness instead, since it needs a real terminal.
 
 #include "allocator.h"
+#include "expand.h"
 #include "glob.h"
 #include "history.h"
 #include "parser.h"
 #include "security.h"
 #include "tokenizer.h"
+
+#include <cstdlib>
 
 #include <cstdio>
 #include <cstdlib>
@@ -141,6 +144,46 @@ static void test_history() {
     CHECK(c.at(0) == "b" && c.at(1) == "c");
 }
 
+static void test_expand() {
+    setenv("MISH_TESTVAR", "world", 1);
+    CHECK(expand_word("hello", 0) == "hello");
+    CHECK(expand_word("$MISH_TESTVAR", 0) == "world");
+    CHECK(expand_word("${MISH_TESTVAR}!", 0) == "world!");
+    CHECK(expand_word("pre$MISH_TESTVAR.post", 0) == "preworld.post");
+    CHECK(expand_word("$?", 42) == "42");
+    CHECK(expand_word("undef_$MISH_UNDEFINED_X", 0) == "undef_"); // undefined -> empty
+    CHECK(expand_word("100$", 0) == "100$");                      // trailing $ literal
+    CHECK(expand_word("a$5b", 0) == "a$5b");                      // $ before non-name literal
+
+    const char *home = getenv("HOME");
+    if (home) {
+        CHECK(expand_word("~", 0) == std::string(home));
+        CHECK(expand_word("~/x", 0) == std::string(home) + "/x");
+    }
+    CHECK(expand_word("a~b", 0) == "a~b"); // ~ only special at the start
+}
+
+static void test_parse_list_operators() {
+    // ';' -> Always, '&&' -> OnSuccess, '||' -> OnFailure.
+    auto list = parse_list("echo a && echo b || echo c ; echo d");
+    CHECK(list.size() == 4);
+    CHECK(list[0].run_if == RunIf::Always);
+    CHECK(list[1].run_if == RunIf::OnSuccess);
+    CHECK(list[2].run_if == RunIf::OnFailure);
+    CHECK(list[3].run_if == RunIf::Always);
+
+    // Single quotes suppress expansion; double quotes do not.
+    setenv("MISH_TESTVAR", "world", 1);
+    auto dq = parse_line("echo \"$MISH_TESTVAR\"");
+    CHECK(dq.stages[0].argv[1] == "world");
+    auto sq = parse_line("echo '$MISH_TESTVAR'");
+    CHECK(sq.stages[0].argv[1] == "$MISH_TESTVAR");
+
+    bool threw = false;
+    try { parse_list("&& echo x"); } catch (...) { threw = true; }
+    CHECK(threw);
+}
+
 static void test_fork_guard() {
     // Allow up to 5 launches in a 1-second window.
     ForkGuard g(5, 1.0);
@@ -160,6 +203,8 @@ int main() {
     test_glob_match();
     test_allocator();
     test_history();
+    test_expand();
+    test_parse_list_operators();
     test_fork_guard();
 
     std::printf("unit tests: %d checks, %d failures\n", g_checks, g_failures);

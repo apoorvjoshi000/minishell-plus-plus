@@ -63,6 +63,16 @@ check "sort-pipe"       'cat data.txt | sort -r'
 check "head-tail"       'printf "1\n2\n3\n4\n5\n" | head -3 | tail -1'
 check "semicolon"       'echo first; echo second'
 check "semi-redir"      'echo saved > out.txt; cat out.txt'
+check "and-success"     'true && echo ran'
+check "and-skip"        'false && echo nope'
+check "or-success"      'true || echo nope'
+check "or-runs"         'false || echo recovered'
+check "and-or-chain"    'false && echo a || echo b'
+check "var-expand"      'X=hi; echo $X'
+check "var-braces"      'X=abc; echo ${X}def'
+check "var-in-dquotes"  'X=hi; echo "value is $X"'
+check "var-in-squotes"  "echo '\$X stays literal'"
+check "exit-status-var" 'false; echo $?'
 
 echo "behavior vs bash: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
