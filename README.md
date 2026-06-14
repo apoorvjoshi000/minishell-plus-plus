@@ -14,6 +14,12 @@ and tested against the real thing.
 ![Dependencies: none](https://img.shields.io/badge/dependencies-none-success)
 ![License: MIT](https://img.shields.io/badge/License-MIT-green)
 
+![MiniShell++ demo](docs/demo.gif)
+
+*Recorded from the real binary: pipelines and globbing, Ctrl-Z suspend then
+`bg`, the shell surviving, and the custom allocator's `meminfo`. Regenerate
+with `python3 scripts/make_demo_gif.py`.*
+
 ## Results
 
 Every number below is measured and reproducible (machine specs and commands in
